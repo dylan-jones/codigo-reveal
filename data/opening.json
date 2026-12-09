@@ -1,0 +1,124 @@
+{
+  "_help": "Opening sequence. words: single words that appear one at a time at the given spot (x/y in px on the 1920x1080 frame, size in px, serif = Playfair italic, otherwise Asar). phrases: lines that build word by word, one after the other. Replace with real submissions once the copy is final. mode: 'scatter' or 'bricks'. bricks.rows are listed top to bottom and built from the bottom up; each row is an array of words/phrases ({text, serif}) set to the same width. Override per render with ?opening=bricks or --opening bricks. Each brick row enters with 'drop', 'slide' or 'flip' (set enter on the first item of a row to choose; default alternates). After the build, words in multi-word rows stretch/condense against each other.",
+  "words": [
+    {
+      "text": "Respect",
+      "x": 200,
+      "y": 150,
+      "size": 170,
+      "serif": true
+    },
+    {
+      "text": "Welcome",
+      "x": 1120,
+      "y": 100,
+      "size": 120,
+      "serif": true
+    },
+    {
+      "text": "Curiosity",
+      "x": 1060,
+      "y": 340,
+      "size": 96
+    },
+    {
+      "text": "Integrity",
+      "x": 760,
+      "y": 570,
+      "size": 140,
+      "serif": true
+    },
+    {
+      "text": "Patience",
+      "x": 240,
+      "y": 730,
+      "size": 80
+    },
+    {
+      "text": "Humble",
+      "x": 1440,
+      "y": 830,
+      "size": 70
+    }
+  ],
+  "phrases": [
+    {
+      "text": "Respect the craft.",
+      "size": 130
+    },
+    {
+      "text": "When one of us rises, we all rise.",
+      "size": 100
+    }
+  ],
+  "mode": "scatter",
+  "bricks": {
+    "width": 1560,
+    "maxHeight": 900,
+    "rowGap": 14,
+    "hold": 2,
+    "rows": [
+      [
+        {
+          "text": "When one of us rises, we all rise.",
+          "serif": true
+        }
+      ],
+      [
+        {
+          "text": "Respect"
+        },
+        {
+          "text": "the craft"
+        }
+      ],
+      [
+        {
+          "text": "Curiosity"
+        },
+        {
+          "text": "Integrity"
+        }
+      ],
+      [
+        {
+          "text": "Welcome"
+        },
+        {
+          "text": "every one"
+        }
+      ],
+      [
+        {
+          "text": "Be a little"
+        },
+        {
+          "text": "weird",
+          "serif": true
+        }
+      ],
+      [
+        {
+          "text": "Practise"
+        },
+        {
+          "text": "patience",
+          "serif": true
+        }
+      ],
+      [
+        {
+          "text": "Waste"
+        },
+        {
+          "text": "nothing"
+        }
+      ],
+      [
+        {
+          "text": "Stay humble"
+        }
+      ]
+    ]
+  }
+}
