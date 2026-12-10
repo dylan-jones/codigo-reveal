@@ -1,5 +1,5 @@
 {
-  "_help": "Opening sequence. words: single words that appear one at a time at the given spot (x/y in px on the 1920x1080 frame, size in px, light = thin weight, otherwise heavy). phrases: lines that build word by word, one after the other. Replace with real submissions once the copy is final. mode: 'scatter' or 'bricks'. bricks.slides: each slide is a block of rows (max 3), listed top to bottom and built from the bottom up; each row is an array of words/phrases ({text, light}) set to the same width. Override per render with ?opening=bricks or --opening bricks. Each brick row enters with 'drop', 'slide' or 'flip' (set enter on the first item of a row to choose; default alternates). After the build, words in multi-word rows stretch/condense against each other. A slide can instead be {echo:{lead,text,copies,leadWidth,width,lag,zoomTime,textDelay,gap,hold}}: both lines repeat as echo copies that zoom in from opposite corners (lead from top-left, text from bottom-right) and land as one line each. Squish: in any row with 2+ items the items trade width (stretch/condense) once the block is built, so split a row into items (e.g. [{text:'Stay'},{text:'humble'}]) to make it squish; a single-item row stays put. A slide can also be {roll:{lines,width,gap,radius,turns,spin,hold}}: the lines repeat on a vertical drum that spins, slows and lands on the real lines (after the 'Rolling' reference).",
+  "_help": "Opening sequence. words: single words that appear one at a time at the given spot (x/y in px on the 1920x1080 frame, size in px, light = thin weight, otherwise heavy). phrases: lines that build word by word, one after the other. Replace with real submissions once the copy is final. mode: 'scatter' or 'bricks'. bricks.slides: each slide is a block of rows (max 3), listed top to bottom and built from the bottom up; each row is an array of words/phrases ({text, light}) set to the same width. Override per render with ?opening=bricks or --opening bricks. Each brick row enters with 'drop', 'slide' or 'flip' (set enter on the first item of a row to choose; default alternates). After the build, words in multi-word rows stretch/condense against each other. A slide can instead be {echo:{lead,text,copies,leadWidth,width,lag,flyTime,textDelay,gap,hold,seed}}: every letter of both lines flies in from a random place (a few fainter copies trail it) and at the end of the slide the letters explode off screen. Squish: in any row with 2+ items the items trade width (stretch/condense) once the block is built, so split a row into items (e.g. [{text:'Stay'},{text:'humble'}]) to make it squish; a single-item row stays put. A slide can also be {roll:{lines,width,gap,radius,turns,spin,hold}}: the lines repeat on a vertical drum that spins, slows and lands on the real lines (after the 'Rolling' reference).",
   "words": [
     {
       "text": "Respect",
@@ -117,14 +117,15 @@
         "echo": {
           "lead": "When one of us rises,",
           "text": "We all rise.",
-          "copies": 5,
-          "leadWidth": 1100,
+          "copies": 3,
+          "leadWidth": 1300,
           "width": 1300,
           "lag": 0.09,
-          "zoomTime": 1.4,
-          "textDelay": 0.6,
+          "flyTime": 1.0,
+          "textDelay": 0.5,
           "gap": 40,
-          "hold": 1.6
+          "hold": 1.4,
+          "seed": 7
         }
       }
     ]

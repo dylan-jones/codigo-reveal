@@ -21,11 +21,16 @@ const FADE_OUT = 0.9;
 const SCREEN_GAP = 0.2;
 const FULL_FADE = 2.5;
 const RULES_PER_SCREEN = 2;
+const EXIT = 0.8;              // duration of the opening slides' slide-out
+const EXIT_EASE = 'power3.inOut';
+const SQUISH = 0.45;           // duration of each squash / release
+const SQUISH_ROW_DELAY = 0.05; // offset between rows
 const GAP_EM = 0.3;            // space between words in a brick row, in em
 const SCREEN_MAX_H = 800;      // reading text is sized so the densest screen fits within this height
 
 const stage = document.getElementById('stage');
 const film = document.getElementById('film');
+const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 function parse(text, kind) {
@@ -132,31 +137,31 @@ async function main() {
   // (drop / slide / flip). Once built, the words in each row trade width by stretching and condensing while the
   // block stays justified, then settle back before the block fades.
   const ENTER = ['drop', 'slide', 'flip'];
+  const slideTimes = [];
   function openingBricks() {
     const cfg = open.bricks;
     let t0 = 0.4;
-    cfg.slides.forEach((slide) => { t0 = slide.echo ? echoSlide(slide.echo, t0) : slide.roll ? rollSlide(slide.roll, t0) : brickSlide(cfg, slide, t0); });
+    cfg.slides.forEach((slide) => { slideTimes.push(+t0.toFixed(2)); t0 = slide.echo ? echoSlide(slide.echo, t0) : slide.roll ? rollSlide(slide.roll, t0) : brickSlide(cfg, slide, t0); });
     return t0;
   }
 
-  // Echo: every line of the slide is repeated as a stack of copies that zoom in from opposite corners of the
-  // frame (like the "Optical" reference). The copies lag behind each other so they leave a trail, then land
-  // on one clean line each.
+  // Echo: every letter of both lines flies in from a random place and lands in position, with a few fainter copies
+  // trailing behind (like the "Optical" reference). At the end of the slide the letters explode off screen.
   function echoSlide(e, tStart) {
     const wrap = div('bricks echo');
-    const mk = (text, cls) => {
+    const mk = (text) => {
       const d = document.createElement('div');
-      d.className = 'echo-line ' + cls;
+      d.className = 'echo-line';
       [...text.toUpperCase()].forEach((c) => {
         const ch = document.createElement('span'); ch.className = 'ch'; ch.textContent = c; d.appendChild(ch);
       });
       wrap.appendChild(d);
       return d;
     };
-    const n = e.copies ?? 5, lag = e.lag ?? 0.09, dur = e.zoomTime ?? 1.4;
+    const n = e.copies ?? 3, lag = e.lag ?? 0.09, dur = e.flyTime ?? 1.0;
     const lines = [
-      { el: mk(e.lead, ''), width: e.leadWidth ?? 1100, corner: [-1, -1], delay: 0, y: 0 },
-      { el: mk(e.text, ''), width: e.width ?? 1300, corner: [1, 1], delay: e.textDelay ?? 0.6, y: 0 },
+      { el: mk(e.lead), width: e.leadWidth ?? 1300, delay: 0, y: 0 },
+      { el: mk(e.text), width: e.width ?? 1300, delay: e.textDelay ?? 0.5, y: 0 },
     ];
     lines.forEach((L) => { L.el.style.fontSize = '100px'; L.fs = (100 * L.width) / L.el.getBoundingClientRect().width; L.el.style.fontSize = L.fs + 'px'; });
     const gap = e.gap ?? 40;
@@ -164,25 +169,48 @@ async function main() {
     lines[0].y = -totalH / 2 + (lines[0].fs * 0.8) / 2;
     lines[1].y = totalH / 2 - (lines[1].fs * 0.8) / 2;
 
-    let end = tStart;
+    const rnd = mulberry(e.seed ?? 7);
+    let landed = tStart;
     lines.forEach((L) => {
+      const base = [...L.el.children];
+      // each letter gets one random start and one random exit; the trailing copies reuse them
+      const info = base.map((ch) => {
+        const cx = ch.offsetLeft + ch.offsetWidth / 2 - L.el.offsetWidth / 2;
+        const ang = Math.atan2(L.y * 0.6 + (rnd() - 0.5) * 500, cx || 1);
+        const far = 1900 + rnd() * 600;
+        return {
+          sx: (rnd() - 0.5) * 3000, sy: (rnd() - 0.5) * 1800, sr: (rnd() - 0.5) * 360, ss: 0.2 + rnd() * 1.6,
+          ex: Math.cos(ang) * far * (cx < 0 ? 1 : 1), ey: Math.sin(ang) * far, er: (rnd() - 0.5) * 540,
+          delay: rnd() * 0.5,
+        };
+      });
       const copies = [L.el];
       for (let i = 1; i < n; i++) { const c = L.el.cloneNode(true); wrap.appendChild(c); copies.push(c); }
-      const [sx, sy] = L.corner;
       copies.forEach((c, i) => {
-        gsap.set(c, { xPercent: -50, yPercent: -50, zIndex: 20 - i, opacity: 0 });
-        const at = tStart + L.delay + i * lag;
-        tl.fromTo(c,
-          { x: sx * 1250, y: L.y + sy * 800, scale: 0.15, rotation: sx * -10, opacity: 0 },
-          { x: 0, y: L.y, scale: 1, rotation: 0, opacity: i ? 0.55 / i : 1, duration: dur, ease: 'power3.out', immediateRender: false },
-          at);
-        if (i) tl.to(c, { opacity: 0, duration: 0.5, ease: 'power1.in' }, at + dur - 0.2);
-        end = Math.max(end, at + dur);
+        gsap.set(c, { xPercent: -50, yPercent: -50, y: L.y, zIndex: 20 - i, opacity: i ? 0.5 / i : 1 });
+        const chars = [...c.children];
+        chars.forEach((ch, j) => {
+          const f = info[j];
+          const at = tStart + L.delay + f.delay + i * lag;
+          gsap.set(ch, { opacity: 0 });
+          tl.fromTo(ch, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'none', immediateRender: false }, at);
+          tl.fromTo(ch, { x: f.sx, y: f.sy, rotation: f.sr, scale: f.ss }, { x: 0, y: 0, rotation: 0, scale: 1, duration: dur, ease: 'power3.out', immediateRender: false }, at);
+          landed = Math.max(landed, at + dur);
+        });
+        if (i) tl.fromTo(c, { opacity: 0.5 / i }, { opacity: 0, duration: 0.4, ease: 'power1.in', immediateRender: false }, tStart + L.delay + 0.5 + i * lag + dur - 0.3);
+      });
+      L.info = info; L.base = base;
+    });
+
+    // exit: every letter explodes outwards off screen
+    const t = landed + (e.hold ?? 1.4);
+    lines.forEach((L) => {
+      L.base.forEach((ch, j) => {
+        const f = L.info[j];
+        tl.fromTo(ch, { x: 0, y: 0, rotation: 0, scale: 1 }, { x: f.ex, y: f.ey, rotation: f.er, scale: 1.4, duration: 0.9, ease: 'power3.in', immediateRender: false }, t + f.delay * 0.6);
       });
     });
-    const t = end + (e.hold ?? 1.6);
-    fadeOut(wrap, t, 0.6);
-    return t + 0.7;
+    return t + 1.2;
   }
 
   // Roll: the slide's lines repeat on a vertical drum that spins up, slows and lands with the real lines in the
@@ -240,8 +268,12 @@ async function main() {
     tl.fromTo(state, { p: rest - turns * n }, { p: rest, duration: spin, ease: 'power3.out', immediateRender: false, onUpdate: place }, tStart);
     tl.fromTo(state, { flat: 0 }, { flat: 1, duration: 0.7, ease: 'power2.inOut', immediateRender: false, onUpdate: place }, tStart + spin - 0.4);
     const t = tStart + spin + 0.3 + (r.hold ?? 1.4);
-    fadeOut(wrap, t, 0.6);
-    return t + 0.7;
+    // exit: the top line slides out to the right, the next to the left, and so on
+    rows.filter((row) => row.k >= 0 && row.k < n).forEach((row) => {
+      const dir = row.k % 2 ? -1 : 1;
+      tl.fromTo(row.el, { x: 0 }, { x: dir * 2400, duration: EXIT, ease: EXIT_EASE, immediateRender: false }, t + row.k * 0.08);
+    });
+    return t + EXIT + n * 0.08 - 0.2;
   }
 
   function brickSlide(cfg, slideRows, tStart) {
@@ -331,14 +363,36 @@ async function main() {
       const from = key === 'out' ? r.share0 : r.share1, goal = key === 'out' ? r.share1 : r.share0;
       const state = { p: 0 };
       tl.fromTo(state, { p: 0 }, {
-        p: 1, duration: 1.0, ease: 'power3.inOut', immediateRender: false,
+        p: 1, duration: SQUISH, ease: 'power3.inOut', immediateRender: false,
         onUpdate: () => layoutRow(r, from.map((v, i) => v + (goal[i] - v) * state.p)),
       }, at + ri * rowDelay);
     });
-    swap(t, 'out', 0.1);
-    t += 1.0 + rows.length * 0.1 + (cfg.hold ?? 1.2);
-    fadeOut(wrap, t, 0.6);
-    return t + 0.6 + 0.1;
+    // squash fast, then reverse back to the natural widths
+    const sq = rows.length * SQUISH_ROW_DELAY;
+    swap(t, 'out', SQUISH_ROW_DELAY);
+    swap(t + SQUISH + sq + 0.1, 'back', SQUISH_ROW_DELAY);
+    t += 2 * SQUISH + 2 * sq + 0.1 + (cfg.hold ?? 1.2);
+    // exit: top row slides up, bottom row slides down, the rows between split in half and slide out to opposite sides
+    const n = rows.length;
+    rows.forEach((r, ri) => {
+      const at = t + ri * 0.06;
+      if (n > 1 && ri === 0) tl.fromTo(r.row, { y: 0 }, { y: -1100, duration: EXIT, ease: EXIT_EASE, immediateRender: false }, at);
+      else if (n > 1 && ri === n - 1) tl.fromTo(r.row, { y: 0 }, { y: 1100, duration: EXIT, ease: EXIT_EASE, immediateRender: false }, at);
+      else {
+        let left, right;
+        if (r.words.length > 1) {
+          const half = Math.ceil(r.words.length / 2);
+          left = r.words.slice(0, half).flatMap((w) => [...w.children]);
+          right = r.words.slice(half).flatMap((w) => [...w.children]);
+        } else {
+          const half = Math.ceil(r.chars.length / 2);
+          left = r.chars.slice(0, half); right = r.chars.slice(half);
+        }
+        tl.fromTo(left, { x: 0 }, { x: -2400, duration: EXIT, ease: EXIT_EASE, immediateRender: false }, at);
+        tl.fromTo(right, { x: 0 }, { x: 2400, duration: EXIT, ease: EXIT_EASE, immediateRender: false }, at);
+      }
+    });
+    return t + EXIT + n * 0.06 - 0.2;
   }
 
   let t = OPENING === 'bricks' ? openingBricks() : openingScatter();
@@ -427,7 +481,7 @@ async function main() {
 
   // ---------- controls ----------
   window.__duration = DURATION;
-  window.__meta = { rfs, fs, DURATION, screens: screens.length, fullAt };
+  window.__meta = { slideTimes, rfs, fs, DURATION, screens: screens.length, fullAt };
   window.seek = (tt) => { tl.pause(); tl.time(clamp(tt, 0, DURATION), false); };
   window.__ready = true;
   if (params.has('t')) window.seek(Number(params.get('t')));
