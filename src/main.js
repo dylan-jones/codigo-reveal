@@ -16,13 +16,15 @@ const WORD_LIFE = 2.2;         // how long the opening words stay after the last
 const PHRASE_HOLD = [3.5, 4.5];
 const WORD_STAGGER = 0.42;     // phrase words build in this far apart
 const SCREEN_MIN = 5;          // minimum time a reading screen stays up before fading out
+const INTRO_MIN = 3.5;         // minimum time for the title and intro screens
 const SCREEN_PER_WORD = 0.18;  // extra time for denser screens so they can actually be read
 const FADE_OUT = 0.9;
 const SCREEN_GAP = 0.2;
 const FULL_FADE = 2.5;
-const RULES_PER_SCREEN = 2;
+const RULES_PER_SCREEN = 3;
 const EXIT = 0.8;              // duration of the opening slides' slide-out
 const EXIT_EASE = 'power3.inOut';
+const SQUISH_START_GAP = 0.1;  // pause between the last row landing and the squish starting
 const SQUISH = 0.45;           // duration of each squash / release
 const SQUISH_ROW_DELAY = 0.05; // offset between rows
 const GAP_EM = 0.3;            // space between words in a brick row, in em
@@ -33,34 +35,36 @@ const film = document.getElementById('film');
 const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+// **double stars** toggle bold; every word becomes one token
 function parse(text, kind) {
-  let em = false;
-  return text.split(/\s+/).map((raw) => {
-    let w = raw, endEm = false;
-    if (w.startsWith('_')) { em = true; w = w.slice(1); }
-    if (w.endsWith('_')) { endEm = true; w = w.slice(0, -1); }
-    const t = { text: w, em, kind };
-    if (endEm) em = false;
-    return t;
+  const out = [];
+  text.split('**').forEach((seg, i) => {
+    seg.split(/\s+/).filter(Boolean).forEach((w) => out.push({ text: w, bold: i % 2 === 1, kind }));
   });
+  return out;
 }
 
 const span = (tok) => {
   const s = document.createElement('span');
-  s.className = `w${tok.kind ? ' k-' + tok.kind : ''}${tok.em ? ' em' : ''}`;
+  s.className = `w${tok.kind ? ' k-' + tok.kind : ''}${tok.bold ? ' bold' : ''}`;
   s.textContent = tok.text;
   return s;
 };
 
-// fills parent with word spans; the last two words are joined so no word is left alone on a line
+// fills parent with word spans; the last two words sit in a no-wrap group so no word is left alone on a line
 function fill(parent, toks) {
-  return toks.map((t, i) => {
-    if (i) parent.appendChild(document.createTextNode(i === toks.length - 1 ? '\u00a0' : ' '));
-    const s = span(t);
-    if (t.em && !(toks[i + 1] && toks[i + 1].em)) s.classList.add('em-end');
-    parent.appendChild(s);
-    return s;
+  const spans = toks.map(span);
+  let target = parent;
+  spans.forEach((sp, i) => {
+    if (i) target.appendChild(document.createTextNode(' '));
+    if (i === spans.length - 2 && spans.length > 2) {
+      target = document.createElement('span');
+      target.style.whiteSpace = 'nowrap';
+      parent.appendChild(target);
+    }
+    target.appendChild(sp);
   });
+  return spans;
 }
 
 const div = (cls, parent = film) => {
@@ -95,6 +99,20 @@ async function main() {
   // words start hidden; the first tween for each runs from that state
   const hide = (els) => els.forEach((e) => gsap.set(e, { opacity: 0 }));
 
+  // ---------- logo slide: the logo on its own, then it fades out ----------
+  const logoSrc = 'images/codigo-logo.svg';
+  const logoCfg = open.logo || { width: 1000, hold: 2 };
+  const logoSlide = div('logo-slide');
+  const logoImg = document.createElement('img');
+  logoImg.src = logoSrc; logoImg.style.width = logoCfg.width + 'px';
+  logoSlide.appendChild(logoImg);
+  await logoImg.decode();
+  gsap.set(logoSlide, { opacity: 0 });
+  const LOGO_IN = 0.3, LOGO_FADE = 0.7;
+  tl.fromTo(logoSlide, { opacity: 0 }, { opacity: 1, duration: LOGO_FADE, ease: 'power1.inOut', immediateRender: false }, LOGO_IN);
+  fadeOut(logoSlide, LOGO_IN + LOGO_FADE + logoCfg.hold, LOGO_FADE);
+  const START = LOGO_IN + 2 * LOGO_FADE + logoCfg.hold + 0.2;
+
   // ---------- 1. opening ----------
   // 'scatter': words appear at scattered spots, phrases build word by word.
   // 'bricks': words and phrases stack up as a justified block, row by row, letter by letter.
@@ -108,11 +126,11 @@ async function main() {
       return el;
     });
     openWords.forEach((el, i) => {
-      const at = WORD_FIRST + i * WORD_GAP;
+      const at = START + WORD_FIRST + i * WORD_GAP;
       tl.fromTo(el, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 1.2, ease: 'power2.out', immediateRender: false }, at);
       tl.fromTo(el, { x: -12 }, { x: 14, duration: WORD_LIFE + (openWords.length - i) * WORD_GAP + 1.2, ease: 'none', immediateRender: false }, at);
     });
-    let t = WORD_FIRST + (openWords.length - 1) * WORD_GAP + WORD_LIFE;
+    let t = START + WORD_FIRST + (openWords.length - 1) * WORD_GAP + WORD_LIFE;
     openWords.forEach((el) => tl.to(el, { opacity: 0, duration: 1.2, ease: 'power1.inOut' }, t));
     t += 1.8;
 
@@ -140,8 +158,8 @@ async function main() {
   const slideTimes = [];
   function openingBricks() {
     const cfg = open.bricks;
-    let t0 = 0.4;
-    cfg.slides.forEach((slide) => { slideTimes.push(+t0.toFixed(2)); t0 = slide.echo ? echoSlide(slide.echo, t0) : slide.roll ? rollSlide(slide.roll, t0) : brickSlide(cfg, slide, t0); });
+    let t0 = START;
+    cfg.slides.forEach((slide) => { slideTimes.push(+t0.toFixed(2)); t0 = slide.echo ? echoSlide(slide.echo, t0) : slide.roll ? rollSlide(slide.roll, t0) : brickSlide(cfg, slide.rows || slide, t0, slide.order); });
     return t0;
   }
 
@@ -239,13 +257,24 @@ async function main() {
     const turns = r.turns ?? 4;
     const kMin = -(turns * n) - 4, kMax = n + 3;
     const rows = [];
+    // the spinning copies are a lighter weight, stretched sideways so every row is as wide as the line that stays
+    const COPY_WEIGHT = r.copyWeight ?? 700;
+    const stretch = r.lines.map((items, li) => {
+      const el = mkRow(items);
+      el.style.fontSize = fs[li] + 'px';
+      wrap.appendChild(el);
+      el.style.fontWeight = 900; const full = el.offsetWidth;
+      el.style.fontWeight = COPY_WEIGHT; const light = el.offsetWidth;
+      el.remove();
+      return full / light;
+    });
     for (let k = kMin; k <= kMax; k++) {
       const li = ((k % n) + n) % n;
       const el = mkRow(r.lines[li]);
       el.style.fontSize = fs[li] + 'px';
       wrap.appendChild(el);
-      gsap.set(el, { xPercent: -50, yPercent: -50, opacity: 0 });
-      rows.push({ el, k });
+      gsap.set(el, { xPercent: -50, yPercent: -50, opacity: 0, fontWeight: COPY_WEIGHT, scaleX: stretch[li] });
+      rows.push({ el, k, li });
     }
     // p is the drum position in rows; at rest the real lines (k = 0..n-1) are centred on the frame
     const rest = (n - 1) / 2;
@@ -266,6 +295,10 @@ async function main() {
     const spin = r.spin ?? 3.2;
     tl.fromTo(wrap, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'none', immediateRender: false }, tStart);
     tl.fromTo(state, { p: rest - turns * n }, { p: rest, duration: spin, ease: 'power3.out', immediateRender: false, onUpdate: place }, tStart);
+    // the lines that stay turn from thin to bold as the drum comes to rest
+    rows.filter((row) => row.k >= 0 && row.k < n).forEach((row) => {
+      tl.fromTo(row.el, { fontWeight: COPY_WEIGHT, scaleX: stretch[row.li] }, { fontWeight: 900, scaleX: 1, duration: 1.0, ease: 'power2.inOut', immediateRender: false }, tStart + spin - 1.1);
+    });
     tl.fromTo(state, { flat: 0 }, { flat: 1, duration: 0.7, ease: 'power2.inOut', immediateRender: false, onUpdate: place }, tStart + spin - 0.4);
     const t = tStart + spin + 0.3 + (r.hold ?? 1.4);
     // exit: the top line slides out to the right, the next to the left, and so on
@@ -276,7 +309,7 @@ async function main() {
     return t + EXIT + n * 0.08 - 0.2;
   }
 
-  function brickSlide(cfg, slideRows, tStart) {
+  function brickSlide(cfg, slideRows, tStart, order) {
     const wrap = div('bricks');
     const rows = slideRows.map((items, ri) => {
       const row = div('brick-row', wrap);
@@ -330,18 +363,18 @@ async function main() {
     // an alternative width split for each multi-word row, kept within a tasteful stretch range
     rows.forEach((r, ri) => {
       if (r.words.length < 2) return;
-      for (const k of ri % 2 ? [0.74, 1.3] : [1.3, 0.74]) {
+      for (const k of ri % 2 ? [0.74, 1.3, 0.85, 1.15] : [1.3, 0.74, 1.15, 0.85]) {
         const first = (r.natPx[0] * k) / r.avail;
         const rest = 1 - first;
         const restNat = r.share0.slice(1).reduce((a, b) => a + b, 0);
         const m = rest / restNat;
-        if (m > 0.6 && m < 1.5) { r.share1 = [first, ...r.share0.slice(1).map((v) => v * m)]; break; }
+        if (m > 0.55 && m < 1.7) { r.share1 = [first, ...r.share0.slice(1).map((v) => v * m)]; break; }
       }
     });
 
-    // entrance, bottom row first
+    // entrance: rows build in the given order (row indexes, top = 0); default is bottom row first
     let t = tStart;
-    [...rows].reverse().forEach((r, i) => {
+    (order ? order.map((ri) => rows[ri]) : [...rows].reverse()).forEach((r, i) => {
       const n = r.chars.length;
       const stagger = Math.min(0.03, 0.6 / n);
       const dir = i % 2 ? 1 : -1;
@@ -355,7 +388,7 @@ async function main() {
       }, t);
       t += 0.3 + n * stagger + 0.08;
     });
-    t += 0.5;
+    t += SQUISH_START_GAP;
 
     // words trade width within their rows (and back), the block staying justified throughout
     const swap = (at, key, rowDelay) => rows.forEach((r, ri) => {
@@ -399,11 +432,21 @@ async function main() {
 
   // ---------- 2. reading screens ----------
   const screens = [];
-  const sentences = man.intro.match(/[^.!?]+[.!?]+/g).map((s) => s.trim());
-  sentences.forEach((s) => {
-    const el = div('screen intro-screen');
-    const p = document.createElement('p'); p.style.margin = '0'; el.appendChild(p);
-    screens.push({ el, els: fill(p, parse(s)), n: s.split(/\s+/).length, intro: true });
+  // title card, then the intro screens (each a few lines)
+  [man.title, ...man.intro].forEach((lines, si) => {
+    const el = div('screen intro-screen' + (si === 0 ? ' title-screen' : ''));
+    const els = []; let n = 0;
+    // lines inside a sentence (split by |) sit at the normal line height; a new sentence gets a blank line
+    lines.forEach((sentence, li) => {
+      sentence.split('|').forEach((line, pi) => {
+        const p = document.createElement('p');
+        p.style.margin = si === 0 ? '0.25em 0' : (li > 0 && pi === 0 ? '1em 0 0' : '0');
+        el.appendChild(p);
+        const toks = parse(line);
+        els.push(...fill(p, toks)); n += toks.length;
+      });
+    });
+    screens.push({ el, els, n, intro: true });
   });
   for (let i = 0; i < man.rules.length; i += RULES_PER_SCREEN) {
     const el = div('screen');
@@ -423,7 +466,7 @@ async function main() {
 
   // largest reading size at which every rule screen fits
   const ruleScreens = screens.filter((s) => !s.intro);
-  let rfs = 64;
+  let rfs = 76;
   for (; rfs > 30; rfs -= 1) {
     stage.style.setProperty('--rfs', rfs + 'px');
     if (Math.max(...ruleScreens.map((s) => contentHeight(s.el))) <= SCREEN_MAX_H) break;
@@ -431,18 +474,9 @@ async function main() {
 
   let fadeAt = t;
   screens.forEach((s) => {
-    const hold = Math.max(SCREEN_MIN, s.n * SCREEN_PER_WORD);
+    const hold = Math.max(s.intro ? INTRO_MIN : SCREEN_MIN, s.n * SCREEN_PER_WORD);
     const stagger = Math.min(0.06, 1.8 / s.els.length);
     reveal(s.els, t, { y: 14, dur: 0.9, stagger });
-    // emphasis underlines slide across each phrase once its words are in
-    let k = 0, base = 0;
-    s.els.forEach((el, wi) => {
-      if (!el.classList.contains('em')) return;
-      if (k === 0) base = t + wi * stagger + 0.7;
-      tl.fromTo(el, { '--u': 0 }, { '--u': 1, duration: 0.4, ease: 'power1.inOut', immediateRender: false }, base + k * 0.18);
-      gsap.set(el, { '--u': 0 });
-      k = el.classList.contains('em-end') ? 0 : k + 1;
-    });
     fadeAt = t + hold;
     fadeOut(s.el, fadeAt);
     t = fadeAt + FADE_OUT + SCREEN_GAP;
@@ -451,25 +485,24 @@ async function main() {
   // ---------- 3. full manifesto ----------
   const full = div('full');
   gsap.set(full, { opacity: 0 });
+  const corner = document.createElement('img'); corner.className = 'logo-corner'; corner.src = logoSrc; full.appendChild(corner);
+  await corner.decode();
   const inner = div('inner', full);
-  const intro = document.createElement('p'); intro.className = 'intro'; inner.appendChild(intro);
-  fill(intro, parse(man.intro, 'intro'));
+  const head = div('title', inner);
+  man.title.forEach((line) => { const p = document.createElement('p'); head.appendChild(p); fill(p, parse(line)); });
   const cols = div('cols', inner);
-  const colEls = [0, 1, 2].map(() => { const c = document.createElement('ol'); c.className = 'col'; cols.appendChild(c); return c; });
+  const list = document.createElement('ol'); list.className = 'col'; cols.appendChild(list);   // CSS columns balance the three columns
   man.rules.forEach((text, i) => {
     const li = document.createElement('li'); li.className = 'rule';
     li.appendChild(span({ text: String(i + 1).padStart(2, '0'), kind: 'num' }));
     const p = document.createElement('p'); li.appendChild(p);
     fill(p, parse(text));
-    colEls[Math.floor(i / 7)].appendChild(li);
+    list.appendChild(li);
   });
-  const sign = div('sign', inner);
-  man.signoff.forEach((text, i) => {
-    const p = document.createElement('p'); sign.appendChild(p);
-    fill(p, parse(text, 'sign' + (i + 1)));
-  });
+  const sign = document.createElement('p'); sign.className = 'sign'; inner.appendChild(sign);
+  fill(sign, parse(man.signoff, 'sign'));
   // largest body size at which the whole manifesto fits the safe area
-  let fs = 36;
+  let fs = 44;
   for (; fs > 16; fs -= 0.5) {
     stage.style.setProperty('--fs', fs + 'px');
     if (inner.offsetHeight <= H - 140) break;

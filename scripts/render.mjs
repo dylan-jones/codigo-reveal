@@ -1,5 +1,5 @@
 // Renders the film to MP4 (deterministic frame-by-frame capture) and the final still.
-//   node scripts/render.mjs [--fps 30] [--scale 1] [--hold 45] [--out out] [--name codigo-reveal] [--opening scatter|stack] [--still-only]
+//   node scripts/render.mjs [--fps 30] [--scale 1] [--hold 45] [--out out] [--name codigo-reveal] [--opening scatter|stack] [--audio file] [--still-only]
 // --scale 2 renders 3840x2160. --hold is seconds the final frame stays on screen after the animation.
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -16,6 +16,7 @@ const hold = Number(opt('hold', 45));
 const outDir = opt('out', 'out');
 const name = opt('name', 'codigo-reveal');
 const opening = opt('opening', '');
+const audio = opt('audio', '');
 const stillOnly = args.includes('--still-only');
 
 fs.mkdirSync(outDir, { recursive: true });
@@ -35,15 +36,21 @@ console.log('still written');
 
 if (!stillOnly) {
   const mp4 = path.join(outDir, `${name}.mp4`);
+  const frames = Math.ceil(duration * fps) + 1;
+  const total = frames / fps + hold;
+  // optional soundtrack: looped if too short, cut to the film's length, faded in and out
+  const audioArgs = audio
+    ? ['-stream_loop', '-1', '-i', audio, '-map', '0:v', '-map', '1:a', '-af', `afade=t=in:st=0:d=1.5,afade=t=out:st=${Math.max(0, total - 3)}:d=3`, '-c:a', 'aac', '-b:a', '192k', '-t', String(total)]
+    : [];
   const ff = spawn(ffmpegPath, [
     '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-',
+    ...audioArgs.slice(0, 4),
     '-vf', `tpad=stop_mode=clone:stop_duration=${hold},format=yuv420p`,
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '12', '-profile:v', 'high', '-level', scale > 1 ? '5.1' : '4.1',
-    '-r', String(fps), '-movflags', '+faststart', mp4,
+    '-r', String(fps), ...audioArgs.slice(4), '-movflags', '+faststart', mp4,
   ], { stdio: ['pipe', 'inherit', 'inherit'] });
   const done = new Promise((res, rej) => { ff.on('close', (c) => (c === 0 ? res() : rej(new Error('ffmpeg exited ' + c)))); });
 
-  const frames = Math.ceil(duration * fps) + 1;
   for (let f = 0; f < frames; f++) {
     await page.evaluate((t) => window.seek(t), Math.min(f / fps, duration));
     const buf = await page.screenshot({ type: 'png' });

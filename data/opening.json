@@ -1,5 +1,5 @@
 {
-  "_help": "Opening sequence. words: single words that appear one at a time at the given spot (x/y in px on the 1920x1080 frame, size in px, light = thin weight, otherwise heavy). phrases: lines that build word by word, one after the other. Replace with real submissions once the copy is final. mode: 'scatter' or 'bricks'. bricks.slides: each slide is a block of rows (max 3), listed top to bottom and built from the bottom up; each row is an array of words/phrases ({text, light}) set to the same width. Override per render with ?opening=bricks or --opening bricks. Each brick row enters with 'drop', 'slide' or 'flip' (set enter on the first item of a row to choose; default alternates). After the build, words in multi-word rows stretch/condense against each other. A slide can instead be {echo:{lead,text,copies,leadWidth,width,lag,flyTime,textDelay,gap,hold,seed}}: every letter of both lines flies in from a random place (a few fainter copies trail it) and at the end of the slide the letters explode off screen. Squish: in any row with 2+ items the items trade width (stretch/condense) once the block is built, so split a row into items (e.g. [{text:'Stay'},{text:'humble'}]) to make it squish; a single-item row stays put. A slide can also be {roll:{lines,width,gap,radius,turns,spin,hold}}: the lines repeat on a vertical drum that spins, slows and lands on the real lines (after the 'Rolling' reference).",
+  "_help": "Opening sequence. words: single words that appear one at a time at the given spot (x/y in px on the 1920x1080 frame, size in px, light = thin weight, otherwise heavy). phrases: lines that build word by word, one after the other. Replace with real submissions once the copy is final. mode: 'scatter' or 'bricks'. bricks.slides: each slide is a block of rows (max 3), listed top to bottom and built from the bottom up; each row is an array of words/phrases ({text, light}) set to the same width. Override per render with ?opening=bricks or --opening bricks. Each brick row enters with 'drop', 'slide' or 'flip' (set enter on the first item of a row to choose; default alternates). After the build, words in multi-word rows stretch/condense against each other. A slide can instead be {echo:{lead,text,copies,leadWidth,width,lag,flyTime,textDelay,gap,hold,seed}}: every letter of both lines flies in from a random place (a few fainter copies trail it) and at the end of the slide the letters explode off screen. Squish: in any row with 2+ items the items trade width (stretch/condense) once the block is built, so split a row into items (e.g. [{text:'Stay'},{text:'humble'}]) to make it squish; a single-item row stays put. A slide can also be {roll:{lines,width,gap,radius,turns,spin,hold}}: the lines repeat on a vertical drum that spins, slows and lands on the real lines (after the 'Rolling' reference). A brick slide can be {rows:[...], order:[1,0,2]} to choose the order the rows build in (row indexes, top = 0).",
   "words": [
     {
       "text": "Respect",
@@ -58,50 +58,65 @@
     "rowGap": 14,
     "hold": 1.2,
     "slides": [
-      [
-        [
-          {
-            "text": "Respect"
-          },
-          {
-            "text": "the craft"
-          }
+      {
+        "order": [
+          0,
+          1,
+          2
         ],
-        [
-          {
-            "text": "Be a little"
-          },
-          {
-            "text": "weird"
-          }
-        ],
-        [
-          {
-            "text": "Stay"
-          },
-          {
-            "text": "humble"
-          }
+        "rows": [
+          [
+            {
+              "text": "Prep"
+            },
+            {
+              "text": "with",
+              "light": true
+            },
+            {
+              "text": "purpose"
+            }
+          ],
+          [
+            {
+              "text": "Respect"
+            },
+            {
+              "text": "the",
+              "light": true
+            },
+            {
+              "text": "craft"
+            }
+          ],
+          [
+            {
+              "text": "Lift"
+            },
+            {
+              "text": "the",
+              "light": true
+            },
+            {
+              "text": "industry"
+            }
+          ]
         ]
-      ],
+      },
       {
         "roll": {
           "lines": [
             [
               {
-                "text": "Welcome"
+                "text": "We are"
               },
               {
-                "text": "every one"
+                "text": "hosts"
               }
             ],
             [
               {
-                "text": "Practise"
-              },
-              {
-                "text": "patience",
-                "light": true
+                "text": "The bar is a stage"
               }
             ]
           ],
@@ -115,8 +130,8 @@
       },
       {
         "echo": {
-          "lead": "When one of us rises,",
-          "text": "We all rise.",
+          "lead": "Take the work seriously",
+          "text": "Never yourself",
           "copies": 3,
           "leadWidth": 1300,
           "width": 1300,
@@ -129,5 +144,9 @@
         }
       }
     ]
+  },
+  "logo": {
+    "width": 600,
+    "hold": 2
   }
 }
