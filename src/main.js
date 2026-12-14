@@ -1,7 +1,9 @@
 // Código – "Share the Code" film.
-// 1. a short kinetic opening (single words, then two phrases)
-// 2. a calm screen-by-screen reading of the manifesto (two rules per screen)
-// 3. a fade to the full manifesto, which stays on screen
+// 0. the logo on its own
+// 1. a static introduction (title card, then the intro screens) cross-fading from one to the next
+// 2. a slower kinetic section (several typographic pieces, each leaving the screen in its own way)
+// 3. the rules, three per screen, cross-fading into each other
+// 4. a cross-fade to the full manifesto, which stays on screen
 // Everything is built into one paused GSAP timeline so it can be scrubbed and rendered frame by frame (scripts/render.mjs).
 
 const W = 1920, H = 1080;
@@ -15,20 +17,19 @@ const WORD_GAP = 1.2;          // between opening words
 const WORD_LIFE = 2.2;         // how long the opening words stay after the last one appears
 const PHRASE_HOLD = [3.5, 4.5];
 const WORD_STAGGER = 0.42;     // phrase words build in this far apart
-const SCREEN_MIN = 5;          // minimum time a reading screen stays up before fading out
-const INTRO_MIN = 3.5;         // minimum time for the title and intro screens
+const INTRO_MIN = 3.8;         // minimum time for the title and intro screens (including the cross-fade in)
+const XFADE = 1.0;             // cross-fade length between static screens
+const KINETIC_SLOW = 1.2;      // the kinetic section is built at normal speed, then played this much slower
 const SCREEN_PER_WORD = 0.18;  // extra time for denser screens so they can actually be read
 const FADE_OUT = 0.9;
 const SCREEN_GAP = 0.2;
 const FULL_FADE = 2.5;
-const RULES_PER_SCREEN = 3;
 const EXIT = 0.8;              // duration of the opening slides' slide-out
 const EXIT_EASE = 'power3.inOut';
-const SQUISH_START_GAP = 0.1;  // pause between the last row landing and the squish starting
-const SQUISH = 0.45;           // duration of each squash / release
-const SQUISH_ROW_DELAY = 0.05; // offset between rows
+const SQUISH_START_GAP = 0.07;  // pause between the last row landing and the squish starting
+const SQUISH = 0.32;           // duration of each squash / release (before KINETIC_SLOW)
+const SQUISH_ROW_DELAY = 0.036; // offset between rows
 const GAP_EM = 0.3;            // space between words in a brick row, in em
-const SCREEN_MAX_H = 800;      // reading text is sized so the densest screen fits within this height
 
 const stage = document.getElementById('stage');
 const film = document.getElementById('film');
@@ -90,7 +91,8 @@ async function main() {
   ]);
   await document.fonts.ready;
 
-  const tl = gsap.timeline({ paused: true });
+  const master = gsap.timeline({ paused: true });
+  let tl = master;   // temporarily points at a nested timeline while the kinetic section is built
   const reveal = (els, at, { y = 16, dur = 0.9, stagger = 0.05, ease = 'power2.out' } = {}) =>
     els.forEach((el, i) => tl.fromTo(el, { opacity: 0, y }, { opacity: 1, y: 0, duration: dur, ease, immediateRender: false }, at + i * stagger));
   const fadeOut = (el, at, dur = FADE_OUT) =>
@@ -111,14 +113,14 @@ async function main() {
   const LOGO_IN = 0.3, LOGO_FADE = 0.7;
   tl.fromTo(logoSlide, { opacity: 0 }, { opacity: 1, duration: LOGO_FADE, ease: 'power1.inOut', immediateRender: false }, LOGO_IN);
   fadeOut(logoSlide, LOGO_IN + LOGO_FADE + logoCfg.hold, LOGO_FADE);
-  const START = LOGO_IN + 2 * LOGO_FADE + logoCfg.hold + 0.2;
+  const START = LOGO_IN + LOGO_FADE + logoCfg.hold + 0.3;   // the introduction fades in as the logo fades out
 
   // ---------- 1. opening ----------
   // 'scatter': words appear at scattered spots, phrases build word by word.
   // 'bricks': words and phrases stack up as a justified block, row by row, letter by letter.
   const OPENING = params.get('opening') || open.mode || 'scatter';
 
-  function openingScatter() {
+  function openingScatter(START) {
     const openWords = open.words.map((w) => {
       const el = div('opening' + (w.light ? ' light' : ''));
       el.textContent = w.text;
@@ -156,11 +158,19 @@ async function main() {
   // block stays justified, then settle back before the block fades.
   const ENTER = ['drop', 'slide', 'flip'];
   const slideTimes = [];
-  function openingBricks() {
+  function openingBricks(tStart) {
     const cfg = open.bricks;
-    let t0 = START;
-    cfg.slides.forEach((slide) => { slideTimes.push(+t0.toFixed(2)); t0 = slide.echo ? echoSlide(slide.echo, t0) : slide.roll ? rollSlide(slide.roll, t0) : brickSlide(cfg, slide.rows || slide, t0, slide.order); });
-    return t0;
+    const kt = gsap.timeline();
+    tl = kt;
+    let t0 = 0;
+    cfg.slides.forEach((slide) => {
+      slideTimes.push(+(tStart + t0 * KINETIC_SLOW).toFixed(2));
+      t0 = slide.phrase ? phraseSlide(slide.phrase, t0) : slide.echo ? echoSlide(slide.echo, t0) : slide.disperse ? disperseSlide(slide.disperse, t0) : slide.roll ? rollSlide(slide.roll, t0) : brickSlide(cfg, slide.rows || slide, t0, slide.order);
+    });
+    tl = master;
+    kt.timeScale(1 / KINETIC_SLOW);
+    master.add(kt, tStart);
+    return tStart + t0 * KINETIC_SLOW;
   }
 
   // Echo: every letter of both lines flies in from a random place and lands in position, with a few fainter copies
@@ -229,6 +239,301 @@ async function main() {
       });
     });
     return t + 1.2;
+  }
+
+  // Disperse: the lines break into words, then into letters, each stage pushing the pieces further apart until
+  // the letters are scattered loosely across the whole frame (like the "chaos" reference), then everything pulls
+  // back together into the clean lines. Letters keep their reading order across a loose lattice.
+  function disperseSlide(d, tStart) {
+    const wrap = div('bricks');
+    const width = d.width ?? 1500, gap = d.gap ?? 18;
+    const rows = d.lines.map((text) => {
+      const row = document.createElement('div');
+      row.className = 'disp-row';
+      const words = [];
+      text.toUpperCase().split(' ').forEach((w, wi) => {
+        if (wi) row.appendChild(document.createTextNode(' '));
+        const ws = document.createElement('span');
+        ws.className = 'disp-word';
+        const letters = [...w].map((c) => { const ch = document.createElement('span'); ch.className = 'ch'; ch.textContent = c; ws.appendChild(ch); return ch; });
+        row.appendChild(ws);
+        words.push(letters);
+      });
+      wrap.appendChild(row);
+      return { row, words };
+    });
+    rows.forEach((r) => { r.row.style.fontSize = '100px'; r.fs = (100 * width) / r.row.getBoundingClientRect().width; });
+    wrap.style.gap = gap + 'px';
+    rows.forEach((r) => { r.row.style.fontSize = r.fs + 'px'; });
+
+    // home position of every letter (stage coordinates, relative to the centre of the frame)
+    const rnd = mulberry(d.seed ?? 3);
+    const letters = [];
+    rows.forEach((r, ri) => r.words.forEach((wl, wi) => wl.forEach((el) => {
+      const b = el.getBoundingClientRect();
+      letters.push({ el, ri, word: `${ri}-${wi}`, cx: b.left + b.width / 2 - W / 2, cy: b.top + b.height / 2 - H / 2 });
+    })));
+    // fully dispersed layout: reading order across a loose lattice that fills the frame
+    const cols = d.cols ?? 7, nRows = Math.ceil(letters.length / cols);
+    const spanX = d.spreadX ?? 1640, spanY = d.spreadY ?? 840;
+    letters.forEach((L, i) => {
+      const col = i % cols, row = Math.floor(i / cols);
+      L.tx = -spanX / 2 + ((col + 0.5) * spanX) / cols + (rnd() - 0.5) * 70;
+      L.ty = -spanY / 2 + ((row + 0.5) * spanY) / nRows + (rnd() - 0.5) * 60;
+      L.dx = L.tx - L.cx; L.dy = L.ty - L.cy;
+      L.rot = (rnd() - 0.5) * 30;
+    });
+    // words move together first: each word's displacement is the average of its letters'
+    const byWord = {};
+    letters.forEach((L) => { (byWord[L.word] ||= []).push(L); });
+    Object.values(byWord).forEach((ls) => {
+      const ax = ls.reduce((a, L) => a + L.dx, 0) / ls.length, ay = ls.reduce((a, L) => a + L.dy, 0) / ls.length;
+      ls.forEach((L) => { L.wx = ax; L.wy = ay; });
+    });
+
+    const stages = [
+      { at: 0, pos: () => [0, 0], s: 1, rot: 0 },
+      { pos: (L) => [L.wx * 0.4, L.wy * 0.5], s: 0.85, rot: 0 },
+      { pos: (L) => [L.dx * 0.7, L.dy * 0.7], s: 0.55, rot: 0.5 },
+      { pos: (L) => [L.dx, L.dy], s: 0.3, rot: 1 },
+    ];
+    // words fly in from off screen to their home positions (no fade): the top line from the left, the next from the right,
+    // the word nearest each edge leading so they never cross
+    let t = tStart;
+    const inDur = d.enterTime ?? 1.0, inGap = d.enterGap ?? 0.18;
+    let n = 0;
+    rows.forEach((r, ri) => {
+      const ws = r.words.map((wl) => wl[0].parentElement);
+      const seq = ri % 2 ? ws : [...ws].reverse();
+      seq.forEach((w, i) => {
+        tl.fromTo(w, { x: (ri % 2 ? 1 : -1) * 2400 }, { x: 0, duration: inDur, ease: 'power3.out' }, t + i * inGap + ri * inGap * 0.5);
+      });
+      n = Math.max(n, seq.length);
+    });
+    t += inDur + (n - 1) * inGap + inGap * 0.5 * (rows.length - 1) + (d.firstHold ?? 0.9);
+
+    // each stage pushes the pieces further out; pieces nearest the centre go first so they seem to shove the rest
+    const order = [...letters].sort((a, b) => Math.hypot(a.cx, a.cy) - Math.hypot(b.cx, b.cy));
+    const times = d.stageTimes ?? [0.7, 0.7, 0.9], holds = d.stageHolds ?? [0.3, 0.3, 1.0];
+    for (let k = 1; k < stages.length; k++) {
+      order.forEach((L, i) => {
+        const [fx, fy] = stages[k - 1].pos(L), [tx, ty] = stages[k].pos(L);
+        tl.fromTo(L.el,
+          { x: fx, y: fy, scale: stages[k - 1].s, rotation: stages[k - 1].rot * L.rot },
+          { x: tx, y: ty, scale: stages[k].s, rotation: stages[k].rot * L.rot, duration: times[k - 1], ease: 'power3.inOut', immediateRender: false },
+          t + (i / order.length) * 0.25);
+      });
+      t += times[k - 1] + 0.25 + holds[k - 1];
+    }
+    // and back together: the outermost letters start first, all landing on the clean lines
+    const last = stages[stages.length - 1];
+    [...order].reverse().forEach((L, i) => {
+      tl.fromTo(L.el,
+        { x: last.pos(L)[0], y: last.pos(L)[1], scale: last.s, rotation: last.rot * L.rot },
+        { x: 0, y: 0, scale: 1, rotation: 0, duration: d.returnTime ?? 1.2, ease: 'power4.inOut', immediateRender: false },
+        t + (i / order.length) * 0.3);
+    });
+    t += (d.returnTime ?? 1.2) + 0.3 + (d.hold ?? 1.4);
+
+    // exit: the top line slides out to the right, the next to the left
+    rows.forEach((r, ri) => {
+      tl.fromTo(r.row, { x: 0 }, { x: (ri % 2 ? -1 : 1) * 2400, duration: EXIT, ease: EXIT_EASE, immediateRender: false }, t + ri * 0.08);
+    });
+    return t + EXIT + rows.length * 0.08 - 0.2;
+  }
+
+  // Phrase slides: one rule per slide, set as justified Big Shoulders rows (`lines`, heavy) with an optional
+  // supporting sentence (`sub`, lighter). Each `fx` is its own way of arriving and leaving.
+  function phraseBuild(p) {
+    const wrap = div('bricks');
+    const cfg = p.lines.map((text) => ({ text, width: p.width ?? 1500, sub: false }));
+    if (p.sub) cfg.push({ text: p.sub, width: p.subWidth ?? 1100, sub: true });
+    const rows = cfg.map((c) => {
+      const row = document.createElement('div');
+      row.className = 'ph-line' + (c.sub ? ' ph-sub' : '');
+      wrap.appendChild(row);
+      const words = c.text.toUpperCase().split(' ').map((w, wi) => {
+        if (wi) row.appendChild(document.createTextNode(' '));
+        const el = document.createElement('span');
+        el.className = 'ph-word';
+        const chars = [...w].map((ch) => { const e = document.createElement('span'); e.className = 'ch'; e.textContent = ch; el.appendChild(e); return e; });
+        row.appendChild(el);
+        return { el, chars };
+      });
+      row.style.fontSize = '100px';
+      const fs = (100 * c.width) / row.getBoundingClientRect().width;
+      return { row, words, chars: words.flatMap((w) => w.chars), sub: c.sub, fs };
+    });
+    const gap = p.gap ?? 26;
+    const total = rows.reduce((a, r) => a + r.fs * 0.8, 0) + gap * (rows.length - 1);
+    const k = Math.min(1, 860 / total);
+    rows.forEach((r) => { r.fs *= k; r.row.style.fontSize = r.fs + 'px'; });
+    wrap.style.gap = gap * k + 'px';
+    return { wrap, rows, lead: rows.filter((r) => !r.sub), sub: rows.find((r) => r.sub) };
+  }
+
+  function phraseSlide(p, tStart) {
+    const b = phraseBuild(p);
+    const rnd = mulberry(p.seed ?? 5);
+    const T = (el, from, to, at) => tl.fromTo(el, from, { ...to, immediateRender: false }, at);
+    // staggered tweens over a list of elements; `from` may be a function of the index; returns when the last one ends
+    const seq = (els, from, to, at, step) => {
+      els.forEach((e, i) => T(e, typeof from === 'function' ? from(i) : from, to, at + i * step));
+      return at + Math.max(0, els.length - 1) * step + (to.duration ?? 0.5);
+    };
+    const all = b.rows.flatMap((r) => r.chars);
+    const out = (r, ri, x, y, at) => T(r.row, { x: 0, y: 0 }, { x, y, duration: EXIT, ease: EXIT_EASE }, at + ri * 0.06);
+    const fx = {
+      // letters drop in as a wave and fall away again
+      wave: {
+        in(t0) {
+          gsap.set(all, { opacity: 0 });
+          let end = t0;
+          b.lead.forEach((r, i) => { end = Math.max(end, seq(r.chars, { y: -260, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, ease: 'back.out(1.6)' }, t0 + i * 0.25, 0.035)); });
+          if (b.sub) end = seq(b.sub.chars, { y: 50, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: 'power3.out' }, end - 0.2, 0.018);
+          return end;
+        },
+        out(t) { return seq(all, { y: 0 }, { y: 1300, duration: 0.7, ease: 'power2.in' }, t, 0.012) - 0.2; },
+      },
+      // each row rises from behind its own edge, then lifts away through the top
+      mask: {
+        in(t0) {
+          b.rows.forEach((r) => { r.row.style.clipPath = 'inset(-12% -3% -12% -3%)'; gsap.set(r.chars, { yPercent: 130 }); });
+          let end = t0;
+          b.rows.forEach((r, i) => { end = Math.max(end, seq(r.chars, { yPercent: 130 }, { yPercent: 0, duration: 0.8, ease: 'power4.out' }, t0 + i * 0.3, 0.02)); });
+          return end;
+        },
+        out(t) { let end = t; b.rows.forEach((r, i) => { end = Math.max(end, seq(r.chars, { yPercent: 0 }, { yPercent: -130, duration: 0.6, ease: 'power3.in' }, t + i * 0.08, 0.01)); }); return end - 0.2; },
+      },
+      // letters grow up from the baseline like bars
+      grow: {
+        in(t0) {
+          gsap.set(all, { scaleY: 0, transformOrigin: '50% 100%' });
+          let end = t0;
+          b.rows.forEach((r, i) => { end = Math.max(end, seq(r.chars, { scaleY: 0 }, { scaleY: 1, duration: 0.6, ease: 'back.out(1.5)' }, t0 + i * 0.35, 0.03)); });
+          return end;
+        },
+        out(t) { let end = t; b.rows.forEach((r, i) => { end = Math.max(end, seq(r.chars, { scaleY: 1 }, { scaleY: 0, duration: 0.5, ease: 'power3.in' }, t + i * 0.1, 0.02)); }); return end - 0.2; },
+      },
+      // two lines slide in from opposite edges and lock together
+      sides: {
+        in(t0) {
+          b.rows.forEach((r, i) => gsap.set(r.row, { x: (i % 2 ? 1 : -1) * 2400 }));
+          b.rows.forEach((r, i) => T(r.row, { x: (i % 2 ? 1 : -1) * 2400 }, { x: 0, duration: 1.0, ease: 'power4.out' }, t0 + i * 0.25));
+          return t0 + 1.0 + (b.rows.length - 1) * 0.25;
+        },
+        out(t) { b.rows.forEach((r, i) => out(r, i, (i % 2 ? -1 : 1) * 2400, 0, t)); return t + EXIT + b.rows.length * 0.06 - 0.2; },
+      },
+      // the setup words slam in one by one, then the last line grows letter by letter
+      zoom: {
+        in(t0) {
+          gsap.set(all, { opacity: 0, scale: 0 });
+          let end = t0;
+          b.rows.forEach((r, ri) => {
+            const last = ri === b.rows.length - 1;
+            if (!last) {
+              const els = r.words.map((w) => w.el);
+              gsap.set(r.chars, { opacity: 1, scale: 1 });
+              gsap.set(els, { opacity: 0, scale: 3 });
+              end = seq(els, { opacity: 0, scale: 3 }, { opacity: 1, scale: 1, duration: 0.45, ease: 'power4.out' }, end, 0.15) + 0.1;
+            } else {
+              gsap.set(r.chars, { opacity: 0, scale: 0 });
+              end = seq(r.chars, { opacity: 0, scale: 0 }, { opacity: 1, scale: 1, duration: 0.6, ease: 'back.out(2)' }, end, 0.07);
+            }
+          });
+          return end;
+        },
+        out(t) { b.rows.forEach((r, i) => out(r, i, 0, i === 0 ? -1100 : 1100, t)); return t + EXIT + 0.1; },
+      },
+      // letters start scattered and wobbling, then are lifted back into line one by one
+      settle: {
+        in(t0) {
+          const st = all.map(() => ({ x: (rnd() - 0.5) * 70, y: (rnd() - 0.5) * 200, r: (rnd() - 0.5) * 55, j: (rnd() - 0.5) * 30 }));
+          all.forEach((c, i) => gsap.set(c, { opacity: 0, x: st[i].x, y: st[i].y, rotation: st[i].r }));
+          all.forEach((c, i) => {
+            const a = st[i], at = t0 + i * 0.02;
+            T(c, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: 'none' }, at);
+            T(c, { y: a.y }, { y: a.y + a.j, duration: 0.1, repeat: 5, yoyo: true, ease: 'sine.inOut' }, at + 0.3);
+            T(c, { x: a.x, y: a.y, rotation: a.r }, { x: 0, y: 0, rotation: 0, duration: 1.0, ease: 'elastic.out(1,0.55)' }, t0 + 1.2 + i * 0.035);
+          });
+          return t0 + 1.2 + all.length * 0.035 + 1.0;
+        },
+        out(t) { return seq(all, { y: 0 }, { y: -1300, duration: 0.7, ease: 'power3.in' }, t, 0.012) - 0.2; },
+      },
+      // the line about "you" shrinks as the next sentence rises under it
+      humble: {
+        in(t0) {
+          const top = b.lead[0], you = top.words[top.words.length - 1];
+          const els = top.words.map((w) => w.el);
+          gsap.set(els, { opacity: 0, x: -420 });
+          els.forEach((e, i) => T(e, { x: -420, opacity: 0 }, { x: 0, opacity: 1, duration: 0.7, ease: 'power3.out' }, t0 + i * 0.16));
+          const land = t0 + 0.7 + (els.length - 1) * 0.16 + 0.5;
+          const shrink = 0.32, w = you.el.offsetWidth;
+          gsap.set(you.el, { transformOrigin: '0% 100%' });
+          T(you.el, { scale: 1 }, { scale: shrink, duration: 0.9, ease: 'power3.inOut' }, land);
+          T(top.row, { x: 0 }, { x: (w * (1 - shrink)) / 2, duration: 0.9, ease: 'power3.inOut' }, land);
+          let end = land + 0.9;
+          if (b.sub) { gsap.set(b.sub.chars, { opacity: 0 }); end = seq(b.sub.chars, { y: 80, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: 'power3.out' }, land + 0.3, 0.02); }
+          return Math.max(end, land + 0.9);
+        },
+        out(t) { b.rows.forEach((r, i) => T(r.row, { y: 0 }, { y: i === 0 ? -1100 : 1100, duration: EXIT, ease: EXIT_EASE }, t + i * 0.06)); return t + EXIT + 0.1; },
+      },
+      // every row is cut in half; the halves arrive from opposite sides and line up
+      sliced: {
+        in(t0) {
+          const halves = b.rows.map((r) => {
+            const cont = document.createElement('div');
+            cont.style.position = 'relative';
+            r.row.replaceWith(cont);
+            const a = r.row, c = r.row.cloneNode(true);
+            c.style.position = 'absolute'; c.style.left = '0'; c.style.top = '0';
+            a.style.clipPath = 'inset(0 0 50% 0)'; c.style.clipPath = 'inset(50% 0 0 0)';
+            cont.appendChild(a); cont.appendChild(c);
+            gsap.set(a, { x: -2400 }); gsap.set(c, { x: 2400 });
+            return [a, c];
+          });
+          b.halves = halves;
+          halves.forEach(([a, c], i) => {
+            T(a, { x: -2400 }, { x: 0, duration: 1.0, ease: 'power4.out' }, t0 + i * 0.15);
+            T(c, { x: 2400 }, { x: 0, duration: 1.0, ease: 'power4.out' }, t0 + i * 0.15);
+          });
+          return t0 + 1.0 + (halves.length - 1) * 0.15;
+        },
+        out(t) {
+          b.halves.forEach(([a, c], i) => {
+            T(a, { x: 0 }, { x: 2400, duration: EXIT, ease: EXIT_EASE }, t + i * 0.06);
+            T(c, { x: 0 }, { x: -2400, duration: EXIT, ease: EXIT_EASE }, t + i * 0.06);
+          });
+          return t + EXIT + b.halves.length * 0.06 - 0.2;
+        },
+      },
+      // the lines are typed out one after another
+      type: {
+        in(t0) {
+          gsap.set(all, { opacity: 0 });
+          let t = t0;
+          b.rows.forEach((r) => {
+            const step = r.sub ? 0.025 : 0.05;
+            r.chars.forEach((c, i) => T(c, { opacity: 0 }, { opacity: 1, duration: 0.01, ease: 'none' }, t + i * step));
+            t += r.chars.length * step + (r.sub ? 0 : 0.35);
+          });
+          return t;
+        },
+        out(t) { b.rows.forEach((r, i) => out(r, i, r.sub ? 0 : (i % 2 ? -1 : 1) * 2400, r.sub ? 1100 : 0, t)); return t + EXIT + b.rows.length * 0.06 - 0.2; },
+      },
+      // letters flip up like split-flap tiles
+      flip: {
+        in(t0) {
+          gsap.set(all, { opacity: 0, rotationX: -90, transformPerspective: 700 });
+          let end = t0;
+          b.rows.forEach((r, i) => { end = Math.max(end, seq(r.chars, { opacity: 0, rotationX: -90 }, { opacity: 1, rotationX: 0, duration: 0.7, ease: 'back.out(1.5)' }, t0 + i * 0.3, 0.035)); });
+          return end;
+        },
+        out(t) { return seq(all, { opacity: 1, rotationX: 0 }, { opacity: 0, rotationX: 90, duration: 0.5, ease: 'power2.in' }, t, 0.015) - 0.2; },
+      },
+    }[p.fx];
+    const landed = fx.in(tStart);
+    return fx.out(landed + (p.hold ?? 1.8));
   }
 
   // Roll: the slide's lines repeat on a vertical drum that spins up, slows and lands with the real lines in the
@@ -428,59 +733,62 @@ async function main() {
     return t + EXIT + n * 0.06 - 0.2;
   }
 
-  let t = OPENING === 'bricks' ? openingBricks() : openingScatter();
+  // ---------- screens ----------
+  const makeScreen = (cls) => { const el = div(cls); gsap.set(el, { opacity: 0 }); return el; };
 
-  // ---------- 2. reading screens ----------
-  const screens = [];
-  // title card, then the intro screens (each a few lines)
+  // title card + intro screens
+  const introScreens = [];
   [man.title, ...man.intro].forEach((lines, si) => {
-    const el = div('screen intro-screen' + (si === 0 ? ' title-screen' : ''));
-    const els = []; let n = 0;
+    const el = makeScreen('screen intro-screen' + (si === 0 ? ' title-screen' : ''));
+    let n = 0;
     // lines inside a sentence (split by |) sit at the normal line height; a new sentence gets a blank line
     lines.forEach((sentence, li) => {
       sentence.split('|').forEach((line, pi) => {
         const p = document.createElement('p');
         p.style.margin = si === 0 ? '0.25em 0' : (li > 0 && pi === 0 ? '1em 0 0' : '0');
         el.appendChild(p);
-        const toks = parse(line);
-        els.push(...fill(p, toks)); n += toks.length;
+        n += fill(p, parse(line)).length;
       });
     });
-    screens.push({ el, els, n, intro: true });
+    introScreens.push({ el, n, min: INTRO_MIN });
   });
-  for (let i = 0; i < man.rules.length; i += RULES_PER_SCREEN) {
-    const el = div('screen');
-    const els = []; let n = 0;
-    man.rules.slice(i, i + RULES_PER_SCREEN).forEach((text, k) => {
-      const li = div('rule', el);
-      const num = span({ text: String(i + k + 1).padStart(2, '0'), kind: 'num' });
-      li.appendChild(num);
-      const p = document.createElement('p'); li.appendChild(p);
-      const toks = parse(text);
-      els.push(num, ...fill(p, toks));
-      n += toks.length;
+
+  // each screen fades in as the previous one fades out; returns when the last screen starts to fade out
+  function crossfadeScreens(list, tStart) {
+    let t = tStart;
+    list.forEach((s) => {
+      tl.fromTo(s.el, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: XFADE, ease: 'power1.inOut', immediateRender: false }, t);
+      t += Math.max(s.min, s.n * SCREEN_PER_WORD);
+      tl.fromTo(s.el, { opacity: 1 }, { opacity: 0, duration: XFADE, ease: 'power1.inOut', immediateRender: false }, t);
     });
-    screens.push({ el, els, n });
-  }
-  screens.forEach((s) => hide(s.els));
-
-  // largest reading size at which every rule screen fits
-  const ruleScreens = screens.filter((s) => !s.intro);
-  let rfs = 76;
-  for (; rfs > 30; rfs -= 1) {
-    stage.style.setProperty('--rfs', rfs + 'px');
-    if (Math.max(...ruleScreens.map((s) => contentHeight(s.el))) <= SCREEN_MAX_H) break;
+    return t;
   }
 
-  let fadeAt = t;
-  screens.forEach((s) => {
-    const hold = Math.max(s.intro ? INTRO_MIN : SCREEN_MIN, s.n * SCREEN_PER_WORD);
-    const stagger = Math.min(0.06, 1.8 / s.els.length);
-    reveal(s.els, t, { y: 14, dur: 0.9, stagger });
-    fadeAt = t + hold;
-    fadeOut(s.el, fadeAt);
-    t = fadeAt + FADE_OUT + SCREEN_GAP;
+  // 1. static introduction, 2. kinetic section (one slide per rule), 3. the scroll, 4. the full manifesto
+  const introOut = crossfadeScreens(introScreens, START);
+  const kineticAt = introOut + 0.4;
+  const kineticEnd = OPENING === 'bricks' ? openingBricks(kineticAt) : openingScatter(kineticAt);
+
+  // ---------- scroll: every rule rolls up the wall in one column ----------
+  const scrollAt = kineticEnd - 0.4;
+  const scroll = div('scroll');
+  gsap.set(scroll, { opacity: 0 });
+  const track = div('scroll-track', scroll);
+  man.rules.forEach((text, i) => {
+    const li = div('rule', track);
+    li.appendChild(span({ text: String(i + 1).padStart(2, '0'), kind: 'num' }));
+    const p = document.createElement('p'); li.appendChild(p);
+    fill(p, parse(text));
   });
+  const signEl = document.createElement('p'); signEl.className = 'sign'; track.appendChild(signEl);
+  fill(signEl, parse(man.signoff, 'sign'));
+  const speed = open.scroll?.speed ?? 170;
+  const y0 = H * 0.92, y1 = -track.offsetHeight - 20;   // enters at the bottom and scrolls fully off the top
+  const scrollTime = (y0 - y1) / speed;
+  gsap.set(track, { y: y0 });
+  tl.fromTo(scroll, { opacity: 0 }, { opacity: 1, duration: 1.2, ease: 'power1.inOut', immediateRender: false }, scrollAt);
+  tl.fromTo(track, { y: y0 }, { y: y1, duration: scrollTime, ease: 'none', immediateRender: false }, scrollAt);
+  const rulesOut = scrollAt + scrollTime + 0.3;   // the final frame only fades in once the scroll is empty
 
   // ---------- 3. full manifesto ----------
   const full = div('full');
@@ -507,15 +815,15 @@ async function main() {
     stage.style.setProperty('--fs', fs + 'px');
     if (inner.offsetHeight <= H - 140) break;
   }
-  const fullAt = fadeAt + 0.3;
-  tl.fromTo(full, { opacity: 0 }, { opacity: 1, duration: FULL_FADE, ease: 'power1.inOut', immediateRender: false }, fullAt);
+  const fullAt = rulesOut;
+  master.fromTo(full, { opacity: 0 }, { opacity: 1, duration: FULL_FADE, ease: 'power1.inOut', immediateRender: false }, fullAt);
   const DURATION = Math.ceil((fullAt + FULL_FADE + 0.4) * 10) / 10;
-  tl.set({}, {}, DURATION);
+  master.set({}, {}, DURATION);
 
   // ---------- controls ----------
   window.__duration = DURATION;
-  window.__meta = { slideTimes, rfs, fs, DURATION, screens: screens.length, fullAt };
-  window.seek = (tt) => { tl.pause(); tl.time(clamp(tt, 0, DURATION), false); };
+  window.__meta = { introAt: START, kineticAt, scrollAt, slideTimes, fs, DURATION, screens: introScreens.length, fullAt };
+  window.seek = (tt) => { master.pause(); master.time(clamp(tt, 0, DURATION), false); };
   window.__ready = true;
   if (params.has('t')) window.seek(Number(params.get('t')));
   if (params.has('guides')) document.body.classList.add('guides');
@@ -524,14 +832,14 @@ async function main() {
     const fitStage = () => { stage.style.transform = `scale(${Math.min(innerWidth / W, (innerHeight - 34) / H)})`; };
     fitStage(); addEventListener('resize', fitStage);
     const scrub = document.getElementById('scrub'), label = document.getElementById('time'), btn = document.getElementById('play');
-    gsap.ticker.add(() => { scrub.value = (tl.time() / DURATION) * 1000; label.textContent = `${tl.time().toFixed(1)}s / ${DURATION}s`; });
-    scrub.oninput = () => { tl.pause(); tl.time((scrub.value / 1000) * DURATION); btn.textContent = 'Play'; };
-    const toggle = () => { if (tl.paused()) { if (tl.progress() === 1) tl.restart(); else tl.play(); btn.textContent = 'Pause'; } else { tl.pause(); btn.textContent = 'Play'; } };
+    gsap.ticker.add(() => { scrub.value = (master.time() / DURATION) * 1000; label.textContent = `${master.time().toFixed(1)}s / ${DURATION}s`; });
+    scrub.oninput = () => { master.pause(); master.time((scrub.value / 1000) * DURATION); btn.textContent = 'Play'; };
+    const toggle = () => { if (master.paused()) { if (master.progress() === 1) master.restart(); else master.play(); btn.textContent = 'Pause'; } else { master.pause(); btn.textContent = 'Play'; } };
     btn.onclick = toggle;
     addEventListener('keydown', (e) => {
       if (e.code === 'Space') { e.preventDefault(); toggle(); }
-      if (e.key === 'ArrowRight') tl.time(tl.time() + 1);
-      if (e.key === 'ArrowLeft') tl.time(Math.max(0, tl.time() - 1));
+      if (e.key === 'ArrowRight') master.time(master.time() + 1);
+      if (e.key === 'ArrowLeft') master.time(Math.max(0, master.time() - 1));
       if (e.key === 'g') document.body.classList.toggle('guides');
     });
   }

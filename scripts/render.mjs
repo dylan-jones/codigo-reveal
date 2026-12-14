@@ -1,5 +1,5 @@
 // Renders the film to MP4 (deterministic frame-by-frame capture) and the final still.
-//   node scripts/render.mjs [--fps 30] [--scale 1] [--hold 45] [--out out] [--name codigo-reveal] [--opening scatter|stack] [--audio file] [--still-only]
+//   node scripts/render.mjs [--fps 30] [--scale 1] [--hold 45] [--out out] [--name codigo-reveal] [--opening scatter|stack] [--audio file] [--audio-delay seconds] [--still-only]
 // --scale 2 renders 3840x2160. --hold is seconds the final frame stays on screen after the animation.
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -17,6 +17,7 @@ const outDir = opt('out', 'out');
 const name = opt('name', 'codigo-reveal');
 const opening = opt('opening', '');
 const audio = opt('audio', '');
+const audioDelay = Number(opt('audio-delay', 0));   // seconds of silence before the soundtrack starts
 const stillOnly = args.includes('--still-only');
 
 fs.mkdirSync(outDir, { recursive: true });
@@ -38,9 +39,9 @@ if (!stillOnly) {
   const mp4 = path.join(outDir, `${name}.mp4`);
   const frames = Math.ceil(duration * fps) + 1;
   const total = frames / fps + hold;
-  // optional soundtrack: looped if too short, cut to the film's length, faded in and out
+  // optional soundtrack: optionally delayed, looped if too short, cut to the film's length, faded in and out
   const audioArgs = audio
-    ? ['-stream_loop', '-1', '-i', audio, '-map', '0:v', '-map', '1:a', '-af', `afade=t=in:st=0:d=1.5,afade=t=out:st=${Math.max(0, total - 3)}:d=3`, '-c:a', 'aac', '-b:a', '192k', '-t', String(total)]
+    ? ['-stream_loop', '-1', '-i', audio, '-map', '0:v', '-map', '1:a', '-af', `${audioDelay ? `adelay=${Math.round(audioDelay * 1000)}:all=1,` : ''}afade=t=in:st=${audioDelay}:d=1.5,afade=t=out:st=${Math.max(0, total - 3)}:d=3`, '-c:a', 'aac', '-b:a', '192k', '-t', String(total)]
     : [];
   const ff = spawn(ffmpegPath, [
     '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-',

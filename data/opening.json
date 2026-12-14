@@ -1,5 +1,5 @@
 {
-  "_help": "Opening sequence. words: single words that appear one at a time at the given spot (x/y in px on the 1920x1080 frame, size in px, light = thin weight, otherwise heavy). phrases: lines that build word by word, one after the other. Replace with real submissions once the copy is final. mode: 'scatter' or 'bricks'. bricks.slides: each slide is a block of rows (max 3), listed top to bottom and built from the bottom up; each row is an array of words/phrases ({text, light}) set to the same width. Override per render with ?opening=bricks or --opening bricks. Each brick row enters with 'drop', 'slide' or 'flip' (set enter on the first item of a row to choose; default alternates). After the build, words in multi-word rows stretch/condense against each other. A slide can instead be {echo:{lead,text,copies,leadWidth,width,lag,flyTime,textDelay,gap,hold,seed}}: every letter of both lines flies in from a random place (a few fainter copies trail it) and at the end of the slide the letters explode off screen. Squish: in any row with 2+ items the items trade width (stretch/condense) once the block is built, so split a row into items (e.g. [{text:'Stay'},{text:'humble'}]) to make it squish; a single-item row stays put. A slide can also be {roll:{lines,width,gap,radius,turns,spin,hold}}: the lines repeat on a vertical drum that spins, slows and lands on the real lines (after the 'Rolling' reference). A brick slide can be {rows:[...], order:[1,0,2]} to choose the order the rows build in (row indexes, top = 0).",
+  "_help": "Opening sequence. words: single words that appear one at a time at the given spot (x/y in px on the 1920x1080 frame, size in px, light = thin weight, otherwise heavy). phrases: lines that build word by word, one after the other. Replace with real submissions once the copy is final. mode: 'scatter' or 'bricks'. bricks.slides: each slide is a block of rows (max 3), listed top to bottom and built from the bottom up; each row is an array of words/phrases ({text, light}) set to the same width. Override per render with ?opening=bricks or --opening bricks. Each brick row enters with 'drop', 'slide' or 'flip' (set enter on the first item of a row to choose; default alternates). After the build, words in multi-word rows stretch/condense against each other. A slide can instead be {echo:{lead,text,copies,leadWidth,width,lag,flyTime,textDelay,gap,hold,seed}}: every letter of both lines flies in from a random place (a few fainter copies trail it) and at the end of the slide the letters explode off screen. Squish: in any row with 2+ items the items trade width (stretch/condense) once the block is built, so split a row into items (e.g. [{text:'Stay'},{text:'humble'}]) to make it squish; a single-item row stays put. A slide can also be {roll:{lines,width,gap,radius,turns,spin,hold}}: the lines repeat on a vertical drum that spins, slows and lands on the real lines (after the 'Rolling' reference). A brick slide can be {rows:[...], order:[1,0,2]} to choose the order the rows build in (row indexes, top = 0). A slide can also be {disperse:{lines,width,gap,cols,seed,hold,stageTimes,stageHolds,returnTime}}: the lines break into words, then letters, spreading across the frame, then pull back together. A slide can also be {phrase:{fx,lines,sub,width,subWidth,gap,hold,seed}} (one rule per slide): fx is one of wave, mask, grow, sides, zoom, settle, humble, sliced, type, flip.",
   "words": [
     {
       "text": "Respect",
@@ -130,6 +130,93 @@
       },
       {
         "echo": {
+          "lead": "Be proud of what",
+          "text": "Leaves your pass",
+          "copies": 3,
+          "leadWidth": 1300,
+          "width": 1300,
+          "lag": 0.09,
+          "flyTime": 1.0,
+          "textDelay": 0.5,
+          "gap": 40,
+          "hold": 1.4,
+          "seed": 11
+        }
+      },
+      {
+        "order": [
+          0,
+          1,
+          2
+        ],
+        "rows": [
+          [
+            {
+              "text": "Never lose"
+            },
+            {
+              "text": "your",
+              "light": true
+            },
+            {
+              "text": "curiosity"
+            }
+          ],
+          [
+            {
+              "text": "Be fully"
+            },
+            {
+              "text": "where",
+              "light": true
+            },
+            {
+              "text": "your feet are"
+            }
+          ],
+          [
+            {
+              "text": "Do"
+            },
+            {
+              "text": "the",
+              "light": true
+            },
+            {
+              "text": "right thing"
+            }
+          ]
+        ]
+      },
+      {
+        "disperse": {
+          "lines": [
+            "Respect alcohol",
+            "Drink more water"
+          ],
+          "width": 1500,
+          "gap": 18,
+          "cols": 7,
+          "seed": 3,
+          "hold": 0.6,
+          "firstHold": 0.35,
+          "stageTimes": [
+            0.4,
+            0.4,
+            0.55
+          ],
+          "stageHolds": [
+            0.05,
+            0.05,
+            0.35
+          ],
+          "returnTime": 0.75,
+          "enterTime": 0.65,
+          "enterGap": 0.1
+        }
+      },
+      {
+        "echo": {
           "lead": "Take the work seriously",
           "text": "Never yourself",
           "copies": 3,
@@ -142,11 +229,128 @@
           "hold": 1.4,
           "seed": 7
         }
+      },
+      {
+        "phrase": {
+          "fx": "wave",
+          "lines": [
+            "Know what you’re making,"
+          ],
+          "sub": "And why you’re behind the bar.",
+          "subWidth": 1250,
+          "hold": 2.0,
+          "width": 1700
+        }
+      },
+      {
+        "phrase": {
+          "fx": "mask",
+          "lines": [
+            "If you can lean,",
+            "you can clean."
+          ],
+          "sub": "Put it back where you found it.",
+          "subWidth": 1000,
+          "hold": 1.8
+        }
+      },
+      {
+        "phrase": {
+          "fx": "grow",
+          "lines": [
+            "If it’s on the menu,",
+            "make it that way."
+          ]
+        }
+      },
+      {
+        "phrase": {
+          "fx": "sides",
+          "lines": [
+            "What guests share with you",
+            "stays with you."
+          ],
+          "hold": 2.0
+        }
+      },
+      {
+        "phrase": {
+          "fx": "zoom",
+          "lines": [
+            "We’re in the business of",
+            "People."
+          ],
+          "gap": 20
+        }
+      },
+      {
+        "phrase": {
+          "fx": "settle",
+          "lines": [
+            "Don’t let the next",
+            "bartender struggle."
+          ],
+          "seed": 9
+        }
+      },
+      {
+        "phrase": {
+          "fx": "humble",
+          "lines": [
+            "It’s never about you."
+          ],
+          "sub": "Serve from strength and love.",
+          "subWidth": 1500,
+          "hold": 2.0
+        }
+      },
+      {
+        "phrase": {
+          "fx": "sliced",
+          "lines": [
+            "Never lose the person",
+            "behind the bartender",
+            "or forget the person",
+            "across the bar."
+          ],
+          "width": 1300,
+          "gap": 22,
+          "hold": 2.2
+        }
+      },
+      {
+        "phrase": {
+          "fx": "type",
+          "lines": [
+            "At work, work.",
+            "With family, be with family.",
+            "When you rest, rest."
+          ],
+          "sub": "To appreciate the sun, you have to know the rain.",
+          "subWidth": 1100,
+          "hold": 2.4,
+          "gap": 22
+        }
+      },
+      {
+        "phrase": {
+          "fx": "flip",
+          "lines": [
+            "On your night off,",
+            "you’re a guest."
+          ],
+          "sub": "Let the bartender do their thing.",
+          "subWidth": 1000,
+          "hold": 2.0
+        }
       }
     ]
   },
   "logo": {
     "width": 600,
     "hold": 2
+  },
+  "scroll": {
+    "speed": 210
   }
 }
